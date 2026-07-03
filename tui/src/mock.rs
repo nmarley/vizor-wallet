@@ -63,7 +63,8 @@ impl Wallet {
                 zatoshi: 150_000_000,
                 confirmations: 1204,
                 timestamp: "2026-07-01 14:22".to_string(),
-                txid: "9f2a1c7b8e3d4f5061728394a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e".to_string(),
+                txid: "9f2a1c7b8e3d4f5061728394a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e"
+                    .to_string(),
                 memo: Some("thanks for lunch".to_string()),
                 counterparty: "u1recipient...9xk2".to_string(),
             },
@@ -72,7 +73,8 @@ impl Wallet {
                 zatoshi: 25_000_000,
                 confirmations: 842,
                 timestamp: "2026-06-28 09:11".to_string(),
-                txid: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809".to_string(),
+                txid: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+                    .to_string(),
                 memo: None,
                 counterparty: "t1ExternalAddr...4mQ".to_string(),
             },
@@ -81,7 +83,8 @@ impl Wallet {
                 zatoshi: 200_000_000,
                 confirmations: 2100,
                 timestamp: "2026-06-20 18:47".to_string(),
-                txid: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789".to_string(),
+                txid: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+                    .to_string(),
                 memo: Some("payment for invoice #42".to_string()),
                 counterparty: "u1sender...7bn3".to_string(),
             },
@@ -90,7 +93,8 @@ impl Wallet {
                 zatoshi: 7_500_000,
                 confirmations: 5,
                 timestamp: "2026-07-03 08:02".to_string(),
-                txid: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210".to_string(),
+                txid: "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+                    .to_string(),
                 memo: Some("coffee".to_string()),
                 counterparty: "u1friend...2kd9".to_string(),
             },

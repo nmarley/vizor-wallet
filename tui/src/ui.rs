@@ -94,7 +94,10 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) {
         .split(inner);
 
     let left = Line::from(vec![
-        Span::styled("VIZOR", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        Span::styled(
+            "VIZOR",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ),
         Span::styled("  Zcash wallet", Style::default().fg(DIM)),
     ]);
     f.render_widget(Paragraph::new(left), cols[0]);
@@ -103,10 +106,7 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) {
         Span::styled(format!("{dot} "), Style::default().fg(dot_color)),
         Span::styled(sync_label, Style::default().fg(DIM)),
     ]);
-    f.render_widget(
-        Paragraph::new(right).alignment(Alignment::Right),
-        cols[1],
-    );
+    f.render_widget(Paragraph::new(right).alignment(Alignment::Right), cols[1]);
 }
 
 fn draw_home(f: &mut Frame, app: &App, area: Rect) {
@@ -129,13 +129,21 @@ fn draw_home(f: &mut Frame, app: &App, area: Rect) {
     let bal_lines = vec![
         Line::from(vec![Span::styled(
             format_zec(total),
-            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
         )]),
         Line::from(vec![
             Span::styled("shielded  ", Style::default().fg(DIM)),
-            Span::styled(format_zec(acct.shielded_zatoshi), Style::default().fg(GREEN)),
+            Span::styled(
+                format_zec(acct.shielded_zatoshi),
+                Style::default().fg(GREEN),
+            ),
             Span::styled("    transparent  ", Style::default().fg(DIM)),
-            Span::styled(format_zec(acct.transparent_zatoshi), Style::default().fg(ACCENT)),
+            Span::styled(
+                format_zec(acct.transparent_zatoshi),
+                Style::default().fg(ACCENT),
+            ),
         ]),
     ];
     f.render_widget(Paragraph::new(bal_lines), bal_inner);
@@ -164,7 +172,11 @@ fn render_tx_list(f: &mut Frame, app: &App, area: Rect, selectable: bool) {
             TxDirection::Received => ("recv", GREEN, "+"),
             TxDirection::Sent => ("sent", RED, "-"),
         };
-        let pending = if tx.confirmations < 10 { "  (pending)" } else { "" };
+        let pending = if tx.confirmations < 10 {
+            "  (pending)"
+        } else {
+            ""
+        };
         let marker = if selected { "› " } else { "  " };
         let base = if selected {
             Style::default().add_modifier(Modifier::BOLD)
@@ -239,7 +251,10 @@ fn draw_receive(f: &mut Frame, app: &App, area: Rect) {
             Span::styled("[c] ", Style::default().fg(ACCENT)),
             Span::styled("copy    ", Style::default().fg(DIM)),
             Span::styled("[t] ", Style::default().fg(ACCENT)),
-            Span::styled(format!("show {other} address    "), Style::default().fg(DIM)),
+            Span::styled(
+                format!("show {other} address    "),
+                Style::default().fg(DIM),
+            ),
             Span::styled("[n] ", Style::default().fg(ACCENT)),
             Span::styled("new address", Style::default().fg(DIM)),
         ]),
@@ -374,7 +389,10 @@ fn draw_tx_detail(f: &mut Frame, app: &App) {
     let lines = vec![
         Line::from(vec![
             Span::styled(dir, Style::default().fg(color).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("  {}", format_zec(tx.zatoshi)), Style::default().fg(Color::White)),
+            Span::styled(
+                format!("  {}", format_zec(tx.zatoshi)),
+                Style::default().fg(Color::White),
+            ),
         ]),
         Line::from(""),
         detail_row("When", &tx.timestamp),
@@ -383,7 +401,10 @@ fn draw_tx_detail(f: &mut Frame, app: &App) {
         detail_row("Memo", tx.memo.as_deref().unwrap_or("(none)")),
         Line::from(""),
         Line::from(Span::styled("Transaction ID", Style::default().fg(DIM))),
-        Line::from(Span::styled(tx.txid.as_str(), Style::default().fg(Color::White))),
+        Line::from(Span::styled(
+            tx.txid.as_str(),
+            Style::default().fg(Color::White),
+        )),
         Line::from(""),
         Line::from(vec![
             Span::styled("[esc] ", Style::default().fg(ACCENT)),
@@ -391,7 +412,10 @@ fn draw_tx_detail(f: &mut Frame, app: &App) {
         ]),
     ];
     let block = panel("Transaction detail");
-    f.render_widget(Paragraph::new(lines).block(block).wrap(Wrap { trim: true }), area);
+    f.render_widget(
+        Paragraph::new(lines).block(block).wrap(Wrap { trim: true }),
+        area,
+    );
 }
 
 fn detail_row<'a>(label: &str, value: impl Into<String>) -> Line<'a> {
@@ -407,10 +431,7 @@ fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
     f.render_widget(block, area);
 
     let items = [
-        (
-            "Lightwalletd endpoint",
-            app.wallet.lightwalletd_url.clone(),
-        ),
+        ("Lightwalletd endpoint", app.wallet.lightwalletd_url.clone()),
         ("Network", app.wallet.network.clone()),
         ("Lock wallet now", String::new()),
         ("Delete wallet / reset", String::new()),
@@ -430,7 +451,10 @@ fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
             Span::styled(*label, label_style),
         ];
         if !value.is_empty() {
-            spans.push(Span::styled(format!("  ({value})"), Style::default().fg(DIM)));
+            spans.push(Span::styled(
+                format!("  ({value})"),
+                Style::default().fg(DIM),
+            ));
         }
         lines.push(Line::from(spans));
         lines.push(Line::from(""));
@@ -456,7 +480,10 @@ fn draw_nav(f: &mut Frame, app: &App, area: Rect) {
     for (i, tab) in NAV_TABS.iter().enumerate() {
         let active = *tab == app.screen;
         let style = if active {
-            Style::default().fg(Color::Black).bg(ACCENT).add_modifier(Modifier::BOLD)
+            Style::default()
+                .fg(Color::Black)
+                .bg(ACCENT)
+                .add_modifier(Modifier::BOLD)
         } else {
             Style::default().fg(DIM)
         };
@@ -476,7 +503,10 @@ fn draw_status(f: &mut Frame, app: &App, area: Rect) {
     let left = app.status.clone().unwrap_or_default();
     let cols = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Min(0), Constraint::Length(hint.len() as u16 + 2)])
+        .constraints([
+            Constraint::Min(0),
+            Constraint::Length(hint.len() as u16 + 2),
+        ])
         .split(area);
     f.render_widget(
         Paragraph::new(Span::styled(left, Style::default().fg(GREEN))),

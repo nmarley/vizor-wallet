@@ -129,7 +129,9 @@ fn handle_settings(app: &mut App, key: KeyEvent) {
         }
         KeyCode::Enter => match app.settings_selected {
             2 => app.lock(),
-            3 => app.status = Some("Reset requires confirmation (not wired in skeleton)".to_string()),
+            3 => {
+                app.status = Some("Reset requires confirmation (not wired in skeleton)".to_string())
+            }
             _ => app.status = Some("Editing not wired in skeleton".to_string()),
         },
         _ => {}

@@ -71,7 +71,10 @@ fn dump_screens() {
             a.unlock_error = true;
         }),
     ));
-    states.push(("Home".into(), Box::new(|a: &mut App| a.screen = Screen::Home)));
+    states.push((
+        "Home".into(),
+        Box::new(|a: &mut App| a.screen = Screen::Home),
+    ));
     states.push((
         "Receive (unified)".into(),
         Box::new(|a: &mut App| {
