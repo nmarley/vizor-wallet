@@ -40,6 +40,11 @@ pub struct SyncState {
 /// A named network profile. Consensus type is one of the three the Zcash
 /// protocol supports (main/test/regtest); a profile layers a lightwalletd
 /// endpoint and optional birthday on top, so devs can define many profiles.
+///
+/// Kept for the forthcoming Settings network picker (config-file driven), not
+/// used during onboarding — network selection is a Settings concern, not a
+/// first-run one.
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct NetworkProfile {
     pub name: String,
@@ -48,6 +53,7 @@ pub struct NetworkProfile {
     pub builtin: bool,
 }
 
+#[allow(dead_code)]
 pub fn demo_network_profiles() -> Vec<NetworkProfile> {
     vec![
         NetworkProfile {

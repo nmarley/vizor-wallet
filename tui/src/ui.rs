@@ -10,7 +10,7 @@ use ratatui::{
 };
 
 use crate::app::{App, ReceiveKind, Screen, SendField, SendStage, NAV_TABS};
-use crate::mock::{demo_mnemonic_words, demo_network_profiles, format_zec, TxDirection};
+use crate::mock::{demo_mnemonic_words, format_zec, TxDirection};
 use crate::onboarding::{
     is_valid_word_count, word_count, BirthdayMode, Onboarding, PasswordField, Stage, WELCOME_ITEMS,
 };
@@ -539,7 +539,6 @@ fn draw_onboarding(f: &mut Frame, app: &App, area: Rect) {
         Stage::ImportSetPassword => ("Import wallet  ·  Set password", password_body(ob, false)),
         Stage::ImportEnterSeed => ("Import wallet  ·  Recovery phrase", import_seed_body(ob)),
         Stage::ImportBirthday => ("Import wallet  ·  Wallet birthday", birthday_body(ob)),
-        Stage::NetworkSelect => ("Network", network_body(ob)),
     };
 
     let block = Block::default()
@@ -597,7 +596,6 @@ fn welcome_body(ob: &Onboarding) -> Vec<Line<'static>> {
     let hints = [
         "generate a new 24-word wallet",
         "restore from a recovery phrase",
-        "choose mainnet, testnet, or a custom profile",
         "exit",
     ];
     for (i, label) in WELCOME_ITEMS.iter().enumerate() {
@@ -826,40 +824,6 @@ fn birthday_body(ob: &Onboarding) -> Vec<Line<'static>> {
         lines.push(Line::from(""));
     }
     lines.push(footer("[↑↓] choose    [enter] finish import    [esc] back"));
-    lines
-}
-
-fn network_body(ob: &Onboarding) -> Vec<Line<'static>> {
-    let profiles = demo_network_profiles();
-    let mut lines = Vec::new();
-    lines.push(Line::from(Span::styled(
-        "Select the network profile for this wallet. Custom profiles come from your config file.",
-        Style::default().fg(DIM),
-    )));
-    lines.push(Line::from(""));
-
-    for (i, p) in profiles.iter().enumerate() {
-        let selected = i == ob.network_selected;
-        let marker = if selected { "› " } else { "  " };
-        let name_style = if selected {
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(Color::White)
-        };
-        let tag = if p.builtin { "built-in" } else { "custom" };
-        lines.push(Line::from(vec![
-            Span::styled(marker, Style::default().fg(ACCENT)),
-            Span::styled(format!("{:<16}", p.name), name_style),
-            Span::styled(format!("{:<9}", p.consensus), Style::default().fg(DIM)),
-            Span::styled(format!("{tag}"), Style::default().fg(DIM)),
-        ]));
-        lines.push(Line::from(vec![
-            Span::styled("    ", Style::default()),
-            Span::styled(p.lightwalletd_url.clone(), Style::default().fg(DIM)),
-        ]));
-        lines.push(Line::from(""));
-    }
-    lines.push(footer("[↑↓] move    [enter] select    [esc] back"));
     lines
 }
 

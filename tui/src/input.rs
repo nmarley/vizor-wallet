@@ -3,7 +3,6 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::{App, ReceiveKind, Screen, SendField, SendStage, NAV_TABS};
-use crate::mock::demo_network_profiles;
 use crate::onboarding::{is_valid_word_count, BirthdayMode, PasswordField, Stage, WELCOME_ITEMS};
 
 pub fn handle_key(app: &mut App, key: KeyEvent) {
@@ -83,7 +82,6 @@ fn handle_onboarding(app: &mut App, key: KeyEvent) {
         Stage::ImportSetPassword => handle_set_password(app, key, false),
         Stage::ImportEnterSeed => handle_import_seed(app, key),
         Stage::ImportBirthday => handle_import_birthday(app, key),
-        Stage::NetworkSelect => handle_network_select(app, key),
     }
 }
 
@@ -108,7 +106,6 @@ fn handle_welcome(app: &mut App, key: KeyEvent) {
                 ob.reset_flow_state();
                 ob.stage = Stage::ImportSetPassword;
             }
-            2 => ob.stage = Stage::NetworkSelect,
             _ => app.should_quit = true,
         },
         _ => {}
@@ -240,29 +237,6 @@ fn handle_import_birthday(app: &mut App, key: KeyEvent) {
             if ob.birthday_mode == BirthdayMode::Custom && c.is_ascii_digit() {
                 ob.birthday_input.push(c);
             }
-        }
-        _ => {}
-    }
-}
-
-fn handle_network_select(app: &mut App, key: KeyEvent) {
-    let ob = &mut app.onboarding;
-    let count = demo_network_profiles().len();
-    match key.code {
-        KeyCode::Esc => ob.stage = Stage::Welcome,
-        KeyCode::Up | KeyCode::Char('k') => {
-            ob.network_selected = ob.network_selected.saturating_sub(1);
-        }
-        KeyCode::Down | KeyCode::Char('j') => {
-            if ob.network_selected + 1 < count {
-                ob.network_selected += 1;
-            }
-        }
-        KeyCode::Enter => {
-            let profiles = demo_network_profiles();
-            let name = profiles[ob.network_selected].name.clone();
-            ob.stage = Stage::Welcome;
-            app.status = Some(format!("Network set to {name}"));
         }
         _ => {}
     }

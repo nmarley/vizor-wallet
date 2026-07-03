@@ -20,9 +20,6 @@ pub enum Stage {
     ImportSetPassword,
     ImportEnterSeed,
     ImportBirthday,
-
-    /// Network profile picker (reachable from Welcome).
-    NetworkSelect,
 }
 
 /// Which password field is focused on a set-password screen.
@@ -44,12 +41,7 @@ pub enum BirthdayMode {
 }
 
 /// Options the Welcome screen offers, in order.
-pub const WELCOME_ITEMS: [&str; 4] = [
-    "Create new wallet",
-    "Import existing wallet",
-    "Network",
-    "Quit",
-];
+pub const WELCOME_ITEMS: [&str; 3] = ["Create new wallet", "Import existing wallet", "Quit"];
 
 pub struct Onboarding {
     pub stage: Stage,
@@ -73,9 +65,6 @@ pub struct Onboarding {
     // Import: birthday
     pub birthday_mode: BirthdayMode,
     pub birthday_input: String,
-
-    // Network select
-    pub network_selected: usize,
 }
 
 impl Onboarding {
@@ -92,7 +81,6 @@ impl Onboarding {
             import_seed: String::new(),
             birthday_mode: BirthdayMode::CurrentTip,
             birthday_input: String::new(),
-            network_selected: 0,
         }
     }
 

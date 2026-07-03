@@ -82,14 +82,6 @@ fn dump_screens() {
         }),
     ));
     states.push((
-        "Onboarding · Network select".into(),
-        Box::new(|a: &mut App| {
-            a.screen = Screen::Onboarding;
-            a.onboarding.stage = Stage::NetworkSelect;
-            a.onboarding.network_selected = 2;
-        }),
-    ));
-    states.push((
         "Onboarding · Create set password".into(),
         Box::new(|a: &mut App| {
             a.screen = Screen::Onboarding;
