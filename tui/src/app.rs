@@ -104,10 +104,6 @@ impl App {
         }
     }
 
-    pub fn is_unlocked(&self) -> bool {
-        self.screen != Screen::Unlock
-    }
-
     pub fn goto(&mut self, screen: Screen) {
         self.screen = screen;
         self.status = None;

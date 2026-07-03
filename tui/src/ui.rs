@@ -1,0 +1,564 @@
+//! All rendering for the skeleton spike. Kept in one module so the visual
+//! language (colors, spacing, framing) is easy to iterate on in one place.
+
+use ratatui::{
+    layout::{Alignment, Constraint, Direction, Layout, Rect},
+    style::{Color, Modifier, Style},
+    text::{Line, Span},
+    widgets::{Block, BorderType, Borders, Clear, Gauge, Padding, Paragraph, Wrap},
+    Frame,
+};
+
+use crate::app::{App, ReceiveKind, Screen, SendField, SendStage, NAV_TABS};
+use crate::mock::{format_zec, TxDirection};
+
+const ACCENT: Color = Color::Rgb(240, 180, 40); // Zcash gold
+const DIM: Color = Color::Rgb(120, 120, 130);
+const GREEN: Color = Color::Rgb(90, 200, 120);
+const RED: Color = Color::Rgb(230, 110, 100);
+const PANEL_BORDER: Color = Color::Rgb(70, 70, 82);
+
+pub fn draw(f: &mut Frame, app: &App) {
+    if app.screen == Screen::Unlock {
+        draw_unlock(f, app, f.area());
+        return;
+    }
+
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3), // header
+            Constraint::Min(0),    // body
+            Constraint::Length(3), // nav
+            Constraint::Length(1), // status line
+        ])
+        .split(f.area());
+
+    draw_header(f, app, chunks[0]);
+
+    match app.screen {
+        Screen::Home => draw_home(f, app, chunks[1]),
+        Screen::Receive => draw_receive(f, app, chunks[1]),
+        Screen::Send => draw_send(f, app, chunks[1]),
+        Screen::Transactions => draw_transactions(f, app, chunks[1]),
+        Screen::Settings => draw_settings(f, app, chunks[1]),
+        Screen::Unlock => {}
+    }
+
+    draw_nav(f, app, chunks[2]);
+    draw_status(f, app, chunks[3]);
+
+    if app.screen == Screen::Transactions && app.tx_detail_open {
+        draw_tx_detail(f, app);
+    }
+}
+
+fn panel(title: &str) -> Block<'_> {
+    Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(PANEL_BORDER))
+        .title(Span::styled(
+            format!(" {title} "),
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ))
+        .padding(Padding::horizontal(1))
+}
+
+fn draw_header(f: &mut Frame, app: &App, area: Rect) {
+    let sync = &app.wallet.sync;
+    let sync_label = if sync.syncing {
+        format!(
+            "syncing {:.0}%  {} / {}",
+            sync.percent * 100.0,
+            sync.scanned_height,
+            sync.chain_tip
+        )
+    } else {
+        format!("synced  {}", sync.chain_tip)
+    };
+
+    let dot = if sync.syncing { "◐" } else { "●" };
+    let dot_color = if sync.syncing { ACCENT } else { GREEN };
+
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(PANEL_BORDER));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Min(0), Constraint::Length(38)])
+        .split(inner);
+
+    let left = Line::from(vec![
+        Span::styled("VIZOR", Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        Span::styled("  Zcash wallet", Style::default().fg(DIM)),
+    ]);
+    f.render_widget(Paragraph::new(left), cols[0]);
+
+    let right = Line::from(vec![
+        Span::styled(format!("{dot} "), Style::default().fg(dot_color)),
+        Span::styled(sync_label, Style::default().fg(DIM)),
+    ]);
+    f.render_widget(
+        Paragraph::new(right).alignment(Alignment::Right),
+        cols[1],
+    );
+}
+
+fn draw_home(f: &mut Frame, app: &App, area: Rect) {
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(6), // balance
+            Constraint::Length(3), // sync gauge
+            Constraint::Min(0),    // recent tx
+        ])
+        .split(area);
+
+    // Balance panel
+    let acct = &app.wallet.account;
+    let total = acct.shielded_zatoshi + acct.transparent_zatoshi;
+    let bal_block = panel("Balance");
+    let bal_inner = bal_block.inner(rows[0]);
+    f.render_widget(bal_block, rows[0]);
+
+    let bal_lines = vec![
+        Line::from(vec![Span::styled(
+            format_zec(total),
+            Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
+        )]),
+        Line::from(vec![
+            Span::styled("shielded  ", Style::default().fg(DIM)),
+            Span::styled(format_zec(acct.shielded_zatoshi), Style::default().fg(GREEN)),
+            Span::styled("    transparent  ", Style::default().fg(DIM)),
+            Span::styled(format_zec(acct.transparent_zatoshi), Style::default().fg(ACCENT)),
+        ]),
+    ];
+    f.render_widget(Paragraph::new(bal_lines), bal_inner);
+
+    // Sync gauge
+    let sync = &app.wallet.sync;
+    let gauge = Gauge::default()
+        .block(panel("Sync"))
+        .gauge_style(Style::default().fg(ACCENT))
+        .ratio(sync.percent.clamp(0.0, 1.0))
+        .label(format!("{:.0}%", sync.percent * 100.0));
+    f.render_widget(gauge, rows[1]);
+
+    // Recent transactions
+    let tx_block = panel("Recent activity");
+    let tx_inner = tx_block.inner(rows[2]);
+    f.render_widget(tx_block, rows[2]);
+    render_tx_list(f, app, tx_inner, false);
+}
+
+fn render_tx_list(f: &mut Frame, app: &App, area: Rect, selectable: bool) {
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, tx) in app.wallet.txs.iter().enumerate() {
+        let selected = selectable && i == app.tx_selected;
+        let (arrow, color, sign) = match tx.direction {
+            TxDirection::Received => ("recv", GREEN, "+"),
+            TxDirection::Sent => ("sent", RED, "-"),
+        };
+        let pending = if tx.confirmations < 10 { "  (pending)" } else { "" };
+        let marker = if selected { "› " } else { "  " };
+        let base = if selected {
+            Style::default().add_modifier(Modifier::BOLD)
+        } else {
+            Style::default()
+        };
+        lines.push(Line::from(vec![
+            Span::styled(marker, Style::default().fg(ACCENT)),
+            Span::styled(format!("{arrow}  "), base.fg(color)),
+            Span::styled(
+                format!("{sign}{:<12}", format_zec(tx.zatoshi)),
+                base.fg(Color::White),
+            ),
+            Span::styled(format!("{}  ", tx.timestamp), base.fg(DIM)),
+            Span::styled(pending, Style::default().fg(ACCENT)),
+        ]));
+    }
+    if lines.is_empty() {
+        lines.push(Line::from(Span::styled(
+            "No transactions yet",
+            Style::default().fg(DIM),
+        )));
+    }
+    f.render_widget(Paragraph::new(lines), area);
+}
+
+fn draw_receive(f: &mut Frame, app: &App, area: Rect) {
+    let acct = &app.wallet.account;
+    let (label, address, other) = match app.receive_kind {
+        ReceiveKind::Unified => ("Unified address", &acct.unified_address, "transparent"),
+        ReceiveKind::Transparent => ("Transparent address", &acct.transparent_address, "unified"),
+    };
+
+    let block = panel("Receive");
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(2),
+            Constraint::Length(9), // qr placeholder
+            Constraint::Min(0),
+        ])
+        .split(inner);
+
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            label,
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ))),
+        rows[0],
+    );
+
+    // QR placeholder block (real QR renders in Stage 4)
+    let qr = Paragraph::new(vec![
+        Line::from(Span::styled("  ▛▀▀▜  ▛▀▜ ▛▀▀▜  ", Style::default().fg(DIM))),
+        Line::from(Span::styled("  ▌▓▓▐  ▌▓▐ ▌▓▓▐  ", Style::default().fg(DIM))),
+        Line::from(Span::styled("  ▙▄▄▟  ▙▄▟ ▙▄▄▟  ", Style::default().fg(DIM))),
+        Line::from(Span::styled("  (QR placeholder)", Style::default().fg(DIM))),
+    ])
+    .alignment(Alignment::Center);
+    f.render_widget(qr, rows[1]);
+
+    let addr = Paragraph::new(vec![
+        Line::from(Span::styled(
+            address.as_str(),
+            Style::default().fg(Color::White),
+        )),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("[c] ", Style::default().fg(ACCENT)),
+            Span::styled("copy    ", Style::default().fg(DIM)),
+            Span::styled("[t] ", Style::default().fg(ACCENT)),
+            Span::styled(format!("show {other} address    "), Style::default().fg(DIM)),
+            Span::styled("[n] ", Style::default().fg(ACCENT)),
+            Span::styled("new address", Style::default().fg(DIM)),
+        ]),
+    ])
+    .wrap(Wrap { trim: true });
+    f.render_widget(addr, rows[2]);
+}
+
+fn draw_send(f: &mut Frame, app: &App, area: Rect) {
+    let block = panel("Send");
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    match app.send_stage {
+        SendStage::Sent => {
+            let msg = Paragraph::new(vec![
+                Line::from(Span::styled(
+                    "✓ Transaction broadcast",
+                    Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+                )),
+                Line::from(""),
+                Line::from(Span::styled(
+                    format!("Sent {} to", format_zec(parse_amount(&app.send_amount))),
+                    Style::default().fg(Color::White),
+                )),
+                Line::from(Span::styled(
+                    app.send_address.clone(),
+                    Style::default().fg(DIM),
+                )),
+                Line::from(""),
+                Line::from(vec![
+                    Span::styled("[enter] ", Style::default().fg(ACCENT)),
+                    Span::styled("done", Style::default().fg(DIM)),
+                ]),
+            ]);
+            f.render_widget(msg, inner);
+            return;
+        }
+        _ => {}
+    }
+
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3), // address
+            Constraint::Length(3), // amount
+            Constraint::Length(3), // fee
+            Constraint::Min(0),    // help / confirm
+        ])
+        .split(inner);
+
+    let addr_active = app.send_field == SendField::Address && app.send_stage == SendStage::Editing;
+    let amt_active = app.send_field == SendField::Amount && app.send_stage == SendStage::Editing;
+
+    f.render_widget(field("To address", &app.send_address, addr_active), rows[0]);
+    f.render_widget(field("Amount (ZEC)", &app.send_amount, amt_active), rows[1]);
+
+    let fee = Paragraph::new(Line::from(vec![
+        Span::styled("Estimated fee  ", Style::default().fg(DIM)),
+        Span::styled(format_zec(15_000), Style::default().fg(Color::White)),
+    ]))
+    .block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(PANEL_BORDER))
+            .padding(Padding::horizontal(1)),
+    );
+    f.render_widget(fee, rows[2]);
+
+    if app.send_stage == SendStage::Confirming {
+        let confirm = Paragraph::new(vec![
+            Line::from(Span::styled(
+                "Confirm send?",
+                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            )),
+            Line::from(""),
+            Line::from(vec![
+                Span::styled("[y] ", Style::default().fg(GREEN)),
+                Span::styled("broadcast    ", Style::default().fg(DIM)),
+                Span::styled("[n] ", Style::default().fg(RED)),
+                Span::styled("cancel", Style::default().fg(DIM)),
+            ]),
+        ]);
+        f.render_widget(confirm, rows[3]);
+    } else {
+        let help = Paragraph::new(Line::from(vec![
+            Span::styled("[tab] ", Style::default().fg(ACCENT)),
+            Span::styled("switch field    ", Style::default().fg(DIM)),
+            Span::styled("[enter] ", Style::default().fg(ACCENT)),
+            Span::styled("review", Style::default().fg(DIM)),
+        ]));
+        f.render_widget(help, rows[3]);
+    }
+}
+
+fn field<'a>(label: &'a str, value: &'a str, active: bool) -> Paragraph<'a> {
+    let border = if active { ACCENT } else { PANEL_BORDER };
+    let caret = if active { "▏" } else { "" };
+    Paragraph::new(Line::from(vec![
+        Span::styled(value, Style::default().fg(Color::White)),
+        Span::styled(caret, Style::default().fg(ACCENT)),
+    ]))
+    .block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(border))
+            .title(Span::styled(
+                format!(" {label} "),
+                Style::default().fg(if active { ACCENT } else { DIM }),
+            ))
+            .padding(Padding::horizontal(1)),
+    )
+}
+
+fn draw_transactions(f: &mut Frame, app: &App, area: Rect) {
+    let block = panel("Transactions");
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    render_tx_list(f, app, inner, true);
+}
+
+fn draw_tx_detail(f: &mut Frame, app: &App) {
+    let area = centered_rect(70, 60, f.area());
+    f.render_widget(Clear, area);
+    let tx = &app.wallet.txs[app.tx_selected];
+    let (dir, color) = match tx.direction {
+        TxDirection::Received => ("Received", GREEN),
+        TxDirection::Sent => ("Sent", RED),
+    };
+    let lines = vec![
+        Line::from(vec![
+            Span::styled(dir, Style::default().fg(color).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("  {}", format_zec(tx.zatoshi)), Style::default().fg(Color::White)),
+        ]),
+        Line::from(""),
+        detail_row("When", &tx.timestamp),
+        detail_row("Confirmations", &tx.confirmations.to_string()),
+        detail_row("Counterparty", &tx.counterparty),
+        detail_row("Memo", tx.memo.as_deref().unwrap_or("(none)")),
+        Line::from(""),
+        Line::from(Span::styled("Transaction ID", Style::default().fg(DIM))),
+        Line::from(Span::styled(tx.txid.as_str(), Style::default().fg(Color::White))),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("[esc] ", Style::default().fg(ACCENT)),
+            Span::styled("close", Style::default().fg(DIM)),
+        ]),
+    ];
+    let block = panel("Transaction detail");
+    f.render_widget(Paragraph::new(lines).block(block).wrap(Wrap { trim: true }), area);
+}
+
+fn detail_row<'a>(label: &str, value: impl Into<String>) -> Line<'a> {
+    Line::from(vec![
+        Span::styled(format!("{label:<16}"), Style::default().fg(DIM)),
+        Span::styled(value.into(), Style::default().fg(Color::White)),
+    ])
+}
+
+fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
+    let block = panel("Settings");
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let items = [
+        (
+            "Lightwalletd endpoint",
+            app.wallet.lightwalletd_url.clone(),
+        ),
+        ("Network", app.wallet.network.clone()),
+        ("Lock wallet now", String::new()),
+        ("Delete wallet / reset", String::new()),
+    ];
+
+    let mut lines: Vec<Line> = Vec::new();
+    for (i, (label, value)) in items.iter().enumerate() {
+        let selected = i == app.settings_selected;
+        let marker = if selected { "› " } else { "  " };
+        let label_style = if selected {
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::White)
+        };
+        let mut spans = vec![
+            Span::styled(marker, Style::default().fg(ACCENT)),
+            Span::styled(*label, label_style),
+        ];
+        if !value.is_empty() {
+            spans.push(Span::styled(format!("  ({value})"), Style::default().fg(DIM)));
+        }
+        lines.push(Line::from(spans));
+        lines.push(Line::from(""));
+    }
+    lines.push(Line::from(vec![
+        Span::styled("[↑↓] ", Style::default().fg(ACCENT)),
+        Span::styled("move    ", Style::default().fg(DIM)),
+        Span::styled("[enter] ", Style::default().fg(ACCENT)),
+        Span::styled("select", Style::default().fg(DIM)),
+    ]));
+    f.render_widget(Paragraph::new(lines), inner);
+}
+
+fn draw_nav(f: &mut Frame, app: &App, area: Rect) {
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(PANEL_BORDER));
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+
+    let mut spans: Vec<Span> = Vec::new();
+    for (i, tab) in NAV_TABS.iter().enumerate() {
+        let active = *tab == app.screen;
+        let style = if active {
+            Style::default().fg(Color::Black).bg(ACCENT).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(DIM)
+        };
+        spans.push(Span::styled(format!(" {} ", tab.title()), style));
+        if i != NAV_TABS.len() - 1 {
+            spans.push(Span::raw("  "));
+        }
+    }
+    f.render_widget(
+        Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
+        inner,
+    );
+}
+
+fn draw_status(f: &mut Frame, app: &App, area: Rect) {
+    let hint = "[q] quit   [1-5] tabs   [l] lock";
+    let left = app.status.clone().unwrap_or_default();
+    let cols = Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([Constraint::Min(0), Constraint::Length(hint.len() as u16 + 2)])
+        .split(area);
+    f.render_widget(
+        Paragraph::new(Span::styled(left, Style::default().fg(GREEN))),
+        cols[0],
+    );
+    f.render_widget(
+        Paragraph::new(Span::styled(hint, Style::default().fg(DIM))).alignment(Alignment::Right),
+        cols[1],
+    );
+}
+
+fn draw_unlock(f: &mut Frame, app: &App, area: Rect) {
+    let box_area = centered_rect(50, 40, area);
+
+    let mut lines = vec![
+        Line::from(Span::styled(
+            "VIZOR",
+            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(Span::styled("Zcash wallet", Style::default().fg(DIM))),
+        Line::from(""),
+        Line::from(Span::styled(
+            "Enter password to unlock",
+            Style::default().fg(Color::White),
+        )),
+        Line::from(""),
+        Line::from(vec![
+            Span::styled("  ", Style::default()),
+            Span::styled(
+                "*".repeat(app.password_input.len()),
+                Style::default().fg(Color::White),
+            ),
+            Span::styled("▏", Style::default().fg(ACCENT)),
+        ]),
+    ];
+    if app.unlock_error {
+        lines.push(Line::from(""));
+        lines.push(Line::from(Span::styled(
+            "Incorrect password",
+            Style::default().fg(RED),
+        )));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "[enter] unlock    [esc] quit",
+        Style::default().fg(DIM),
+    )));
+
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(ACCENT))
+        .padding(Padding::new(2, 2, 1, 1));
+    f.render_widget(
+        Paragraph::new(lines)
+            .block(block)
+            .alignment(Alignment::Center),
+        box_area,
+    );
+}
+
+fn centered_rect(percent_x: u16, percent_y: u16, area: Rect) -> Rect {
+    let vert = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Percentage((100 - percent_y) / 2),
+            Constraint::Percentage(percent_y),
+            Constraint::Percentage((100 - percent_y) / 2),
+        ])
+        .split(area);
+    Layout::default()
+        .direction(Direction::Horizontal)
+        .constraints([
+            Constraint::Percentage((100 - percent_x) / 2),
+            Constraint::Percentage(percent_x),
+            Constraint::Percentage((100 - percent_x) / 2),
+        ])
+        .split(vert[1])[1]
+}
+
+fn parse_amount(s: &str) -> u64 {
+    // Skeleton only: rough ZEC string -> zatoshi for the confirmation preview.
+    let v: f64 = s.parse().unwrap_or(0.0);
+    (v * 100_000_000.0) as u64
+}

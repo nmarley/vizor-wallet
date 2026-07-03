@@ -3,6 +3,8 @@
 
 #[derive(Clone)]
 pub struct Account {
+    // Shown once multi-account lands; kept so mock data mirrors the real model.
+    #[allow(dead_code)]
     pub name: String,
     pub unified_address: String,
     pub transparent_address: String,
