@@ -37,6 +37,47 @@ pub struct SyncState {
     pub syncing: bool,
 }
 
+/// A named network profile. Consensus type is one of the three the Zcash
+/// protocol supports (main/test/regtest); a profile layers a lightwalletd
+/// endpoint and optional birthday on top, so devs can define many profiles.
+#[derive(Clone)]
+pub struct NetworkProfile {
+    pub name: String,
+    pub consensus: String, // "main" | "test" | "regtest"
+    pub lightwalletd_url: String,
+    pub builtin: bool,
+}
+
+pub fn demo_network_profiles() -> Vec<NetworkProfile> {
+    vec![
+        NetworkProfile {
+            name: "Mainnet".to_string(),
+            consensus: "main".to_string(),
+            lightwalletd_url: "https://zec.rocks:443".to_string(),
+            builtin: true,
+        },
+        NetworkProfile {
+            name: "Testnet".to_string(),
+            consensus: "test".to_string(),
+            lightwalletd_url: "https://testnet.zec.rocks:443".to_string(),
+            builtin: true,
+        },
+        NetworkProfile {
+            name: "local-regtest".to_string(),
+            consensus: "regtest".to_string(),
+            lightwalletd_url: "http://127.0.0.1:9067".to_string(),
+            builtin: false,
+        },
+    ]
+}
+
+/// A demo 24-word mnemonic (BIP39 test vector). Not a real wallet.
+pub const DEMO_MNEMONIC: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon art";
+
+pub fn demo_mnemonic_words() -> Vec<&'static str> {
+    DEMO_MNEMONIC.split_whitespace().collect()
+}
+
 pub struct Wallet {
     pub account: Account,
     pub txs: Vec<Tx>,

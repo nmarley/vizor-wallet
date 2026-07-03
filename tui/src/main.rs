@@ -7,6 +7,7 @@
 mod app;
 mod input;
 mod mock;
+mod onboarding;
 mod ui;
 
 use std::io::{self, Stdout};
@@ -47,7 +48,14 @@ fn main() -> io::Result<()> {
     }
 
     let mut terminal = setup_terminal()?;
-    let mut app = App::new();
+    // Default to first-run onboarding for the spike so the flow is reachable.
+    // `VIZOR_TUI_EXISTING=1` starts at the unlock screen instead, to demo the
+    // returning-user path.
+    let mut app = if std::env::var_os("VIZOR_TUI_EXISTING").is_some() {
+        App::new()
+    } else {
+        App::new_first_run()
+    };
 
     let res = run(&mut terminal, &mut app);
 
@@ -58,11 +66,82 @@ fn main() -> io::Result<()> {
 /// Render each screen state to ratatui's `TestBackend` and print it as text.
 fn dump_screens() {
     use app::{ReceiveKind, Screen, SendField, SendStage};
+    use onboarding::{BirthdayMode, Stage};
     use ratatui::backend::TestBackend;
 
     let (w, h) = (96u16, 30u16);
 
     let mut states: Vec<(String, Box<dyn Fn(&mut App)>)> = Vec::new();
+
+    // --- Onboarding flow ---
+    states.push((
+        "Onboarding · Welcome".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::Welcome;
+        }),
+    ));
+    states.push((
+        "Onboarding · Network select".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::NetworkSelect;
+            a.onboarding.network_selected = 2;
+        }),
+    ));
+    states.push((
+        "Onboarding · Create set password".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::CreateSetPassword;
+            a.onboarding.password = "hunter2!".into();
+            a.onboarding.confirm = "hunter".into();
+            a.onboarding.password_error = Some("Passwords do not match.".into());
+        }),
+    ));
+    states.push((
+        "Onboarding · Create show seed (hidden)".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::CreateShowSeed;
+            a.onboarding.seed_revealed = false;
+        }),
+    ));
+    states.push((
+        "Onboarding · Create show seed (revealed + ack)".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::CreateShowSeed;
+            a.onboarding.seed_revealed = true;
+            a.onboarding.seed_acknowledged = true;
+        }),
+    ));
+    states.push((
+        "Onboarding · Create done".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::CreateDone;
+        }),
+    ));
+    states.push((
+        "Onboarding · Import enter seed".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::ImportEnterSeed;
+            a.onboarding.import_seed = "abandon abandon abandon abandon abandon abandon".into();
+        }),
+    ));
+    states.push((
+        "Onboarding · Import birthday".into(),
+        Box::new(|a: &mut App| {
+            a.screen = Screen::Onboarding;
+            a.onboarding.stage = Stage::ImportBirthday;
+            a.onboarding.birthday_mode = BirthdayMode::Custom;
+            a.onboarding.birthday_input = "2600000".into();
+        }),
+    ));
+
+    // --- Main app ---
     states.push(("Unlock".into(), Box::new(|_a: &mut App| {})));
     states.push((
         "Unlock (error)".into(),

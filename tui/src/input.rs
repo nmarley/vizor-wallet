@@ -3,11 +3,18 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::app::{App, ReceiveKind, Screen, SendField, SendStage, NAV_TABS};
+use crate::mock::demo_network_profiles;
+use crate::onboarding::{is_valid_word_count, BirthdayMode, PasswordField, Stage, WELCOME_ITEMS};
 
 pub fn handle_key(app: &mut App, key: KeyEvent) {
     // Global quit on Ctrl-C regardless of screen.
     if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
         app.should_quit = true;
+        return;
+    }
+
+    if app.screen == Screen::Onboarding {
+        handle_onboarding(app, key);
         return;
     }
 
@@ -59,6 +66,204 @@ pub fn handle_key(app: &mut App, key: KeyEvent) {
         Screen::Receive => handle_receive(app, key),
         Screen::Transactions => handle_transactions(app, key),
         Screen::Settings => handle_settings(app, key),
+        _ => {}
+    }
+}
+
+fn handle_onboarding(app: &mut App, key: KeyEvent) {
+    match app.onboarding.stage.clone() {
+        Stage::Welcome => handle_welcome(app, key),
+        Stage::CreateSetPassword => handle_set_password(app, key, true),
+        Stage::CreateShowSeed => handle_show_seed(app, key),
+        Stage::CreateDone => {
+            if key.code == KeyCode::Enter {
+                app.finish_onboarding("Wallet created");
+            }
+        }
+        Stage::ImportSetPassword => handle_set_password(app, key, false),
+        Stage::ImportEnterSeed => handle_import_seed(app, key),
+        Stage::ImportBirthday => handle_import_birthday(app, key),
+        Stage::NetworkSelect => handle_network_select(app, key),
+    }
+}
+
+fn handle_welcome(app: &mut App, key: KeyEvent) {
+    let ob = &mut app.onboarding;
+    match key.code {
+        KeyCode::Up | KeyCode::Char('k') => {
+            ob.welcome_selected = ob.welcome_selected.saturating_sub(1);
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if ob.welcome_selected + 1 < WELCOME_ITEMS.len() {
+                ob.welcome_selected += 1;
+            }
+        }
+        KeyCode::Char('q') => app.should_quit = true,
+        KeyCode::Enter => match ob.welcome_selected {
+            0 => {
+                ob.reset_flow_state();
+                ob.stage = Stage::CreateSetPassword;
+            }
+            1 => {
+                ob.reset_flow_state();
+                ob.stage = Stage::ImportSetPassword;
+            }
+            2 => ob.stage = Stage::NetworkSelect,
+            _ => app.should_quit = true,
+        },
+        _ => {}
+    }
+}
+
+fn handle_set_password(app: &mut App, key: KeyEvent, create: bool) {
+    let ob = &mut app.onboarding;
+    match key.code {
+        KeyCode::Esc => {
+            ob.reset_flow_state();
+            ob.stage = Stage::Welcome;
+        }
+        KeyCode::Tab | KeyCode::Up | KeyCode::Down => {
+            ob.password_field = match ob.password_field {
+                PasswordField::Password => PasswordField::Confirm,
+                PasswordField::Confirm => PasswordField::Password,
+            };
+        }
+        KeyCode::Enter => {
+            if let Some(err) = ob.validate_password() {
+                ob.password_error = Some(err);
+            } else {
+                ob.password_error = None;
+                ob.stage = if create {
+                    Stage::CreateShowSeed
+                } else {
+                    Stage::ImportEnterSeed
+                };
+            }
+        }
+        KeyCode::Backspace => match ob.password_field {
+            PasswordField::Password => {
+                ob.password.pop();
+            }
+            PasswordField::Confirm => {
+                ob.confirm.pop();
+            }
+        },
+        KeyCode::Char(c) => {
+            // ASCII-only password policy.
+            if c.is_ascii() && !c.is_control() {
+                match ob.password_field {
+                    PasswordField::Password => ob.password.push(c),
+                    PasswordField::Confirm => ob.confirm.push(c),
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_show_seed(app: &mut App, key: KeyEvent) {
+    let ob = &mut app.onboarding;
+    match key.code {
+        KeyCode::Esc => {
+            ob.stage = Stage::CreateSetPassword;
+        }
+        KeyCode::Char('r') => ob.seed_revealed = !ob.seed_revealed,
+        KeyCode::Char('c') => {
+            // Real clipboard wiring (OSC52 + arboard) lands with wallet-core.
+            app.status = Some("Recovery phrase copied to clipboard".to_string());
+        }
+        KeyCode::Char(' ') => ob.seed_acknowledged = !ob.seed_acknowledged,
+        KeyCode::Enter => {
+            if ob.seed_acknowledged {
+                ob.stage = Stage::CreateDone;
+            } else {
+                app.status = Some("Acknowledge you've saved the phrase first".to_string());
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_import_seed(app: &mut App, key: KeyEvent) {
+    let ob = &mut app.onboarding;
+    match key.code {
+        KeyCode::Esc => {
+            ob.stage = Stage::ImportSetPassword;
+        }
+        KeyCode::Enter => {
+            if is_valid_word_count(&ob.import_seed) {
+                ob.stage = Stage::ImportBirthday;
+            } else {
+                app.status = Some("Enter a valid 12/15/18/21/24-word phrase".to_string());
+            }
+        }
+        KeyCode::Backspace => {
+            ob.import_seed.pop();
+        }
+        KeyCode::Char(c) => {
+            // Liberal entry: letters and spaces; normalize to lowercase.
+            if c == ' ' || c.is_ascii_alphabetic() {
+                ob.import_seed.push(c.to_ascii_lowercase());
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_import_birthday(app: &mut App, key: KeyEvent) {
+    let ob = &mut app.onboarding;
+    match key.code {
+        KeyCode::Esc => ob.stage = Stage::ImportEnterSeed,
+        KeyCode::Up | KeyCode::Char('k') => {
+            ob.birthday_mode = match ob.birthday_mode {
+                BirthdayMode::CurrentTip => BirthdayMode::CurrentTip,
+                BirthdayMode::Custom => BirthdayMode::CurrentTip,
+                BirthdayMode::Unknown => BirthdayMode::Custom,
+            };
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            ob.birthday_mode = match ob.birthday_mode {
+                BirthdayMode::CurrentTip => BirthdayMode::Custom,
+                BirthdayMode::Custom => BirthdayMode::Unknown,
+                BirthdayMode::Unknown => BirthdayMode::Unknown,
+            };
+        }
+        KeyCode::Enter => {
+            app.finish_onboarding("Wallet imported");
+        }
+        KeyCode::Backspace => {
+            if ob.birthday_mode == BirthdayMode::Custom {
+                ob.birthday_input.pop();
+            }
+        }
+        KeyCode::Char(c) => {
+            if ob.birthday_mode == BirthdayMode::Custom && c.is_ascii_digit() {
+                ob.birthday_input.push(c);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn handle_network_select(app: &mut App, key: KeyEvent) {
+    let ob = &mut app.onboarding;
+    let count = demo_network_profiles().len();
+    match key.code {
+        KeyCode::Esc => ob.stage = Stage::Welcome,
+        KeyCode::Up | KeyCode::Char('k') => {
+            ob.network_selected = ob.network_selected.saturating_sub(1);
+        }
+        KeyCode::Down | KeyCode::Char('j') => {
+            if ob.network_selected + 1 < count {
+                ob.network_selected += 1;
+            }
+        }
+        KeyCode::Enter => {
+            let profiles = demo_network_profiles();
+            let name = profiles[ob.network_selected].name.clone();
+            ob.stage = Stage::Welcome;
+            app.status = Some(format!("Network set to {name}"));
+        }
         _ => {}
     }
 }

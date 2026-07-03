@@ -1,9 +1,13 @@
 //! App state machine and screen router for the skeleton spike.
 
 use crate::mock::Wallet;
+use crate::onboarding::Onboarding;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    /// First-run onboarding (create / import / network). Sub-state lives in
+    /// `App::onboarding`.
+    Onboarding,
     Unlock,
     Home,
     Receive,
@@ -15,6 +19,7 @@ pub enum Screen {
 impl Screen {
     pub fn title(self) -> &'static str {
         match self {
+            Screen::Onboarding => "Welcome",
             Screen::Unlock => "Unlock",
             Screen::Home => "Home",
             Screen::Receive => "Receive",
@@ -60,6 +65,9 @@ pub struct App {
     pub wallet: Wallet,
     pub should_quit: bool,
 
+    // First-run onboarding sub-state (only meaningful on Screen::Onboarding).
+    pub onboarding: Onboarding,
+
     // Unlock screen
     pub password_input: String,
     pub unlock_error: bool,
@@ -90,6 +98,7 @@ impl App {
             screen: Screen::Unlock,
             wallet: Wallet::demo(),
             should_quit: false,
+            onboarding: Onboarding::new(),
             password_input: String::new(),
             unlock_error: false,
             receive_kind: ReceiveKind::Unified,
@@ -102,6 +111,21 @@ impl App {
             settings_selected: 0,
             status: None,
         }
+    }
+
+    /// First-run entry: no wallet file exists yet, so start at onboarding.
+    pub fn new_first_run() -> Self {
+        let mut app = App::new();
+        app.screen = Screen::Onboarding;
+        app
+    }
+
+    /// Finish onboarding (mock create/import succeeded): drop into Home with a
+    /// fresh sync, mirroring the real post-create flow.
+    pub fn finish_onboarding(&mut self, welcome_msg: &str) {
+        self.onboarding.reset_flow_state();
+        self.goto(Screen::Home);
+        self.status = Some(welcome_msg.to_string());
     }
 
     pub fn goto(&mut self, screen: Screen) {
