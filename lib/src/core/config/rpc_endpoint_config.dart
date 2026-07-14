@@ -290,10 +290,7 @@ List<RpcEndpointPreset> rpcEndpointPresetsForNetwork(
   return switch (network) {
     ZcashNetwork.mainnet =>
       kZcashIronwoodMasquerade
-          ? List<RpcEndpointPreset>.unmodifiable([
-              kIronwoodMasqueradeRpcEndpointPreset,
-              ...kMainnetRpcEndpointPresets,
-            ])
+          ? const [kIronwoodMasqueradeRpcEndpointPreset]
           : kMainnetRpcEndpointPresets,
     ZcashNetwork.testnet =>
       includeLocalIronwoodTestnet
@@ -339,6 +336,15 @@ RpcEndpointConfig defaultRpcEndpointConfig(
 
 bool isCustomRpcEndpointConfig(RpcEndpointConfig config) {
   return config.presetId == kCustomRpcEndpointPresetId;
+}
+
+bool isRpcEndpointAllowedForBuild(String lightwalletdUrl) {
+  if (!kZcashIronwoodMasquerade) return true;
+  return normalizeRpcEndpointUrl(lightwalletdUrl, allowDefaultPort: true) ==
+      normalizeRpcEndpointUrl(
+        kIronwoodMasqueradeRpcEndpointPreset.url,
+        allowDefaultPort: true,
+      );
 }
 
 RpcEndpointPreset? explicitRpcEndpointPresetFor(RpcEndpointConfig config) {
@@ -411,6 +417,10 @@ RpcEndpointConfig resolveStoredRpcEndpointConfig({
   required String? storedPresetId,
   String? storedWalletNetworkName,
 }) {
+  if (kZcashIronwoodMasquerade) {
+    return defaultRpcEndpointConfig(ZcashNetwork.mainnet.name);
+  }
+
   final network = zcashNetworkFromName(networkName);
   final walletNetworkName = normalizeWalletNetworkName(storedWalletNetworkName);
   final presetId = storedPresetId?.trim();

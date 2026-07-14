@@ -19,17 +19,27 @@ class RpcEndpointNotifier extends Notifier<RpcEndpointConfig> {
       preset.url,
       allowDefaultPort: true,
     );
+    _requireAllowedEndpoint(normalized);
     await _verifyNetwork(normalized);
     await _persistEndpoint(lightwalletdUrl: normalized, presetId: preset.id);
   }
 
   Future<void> setCustom(String input) async {
     final normalized = normalizeRpcEndpointUrl(input, allowDefaultPort: true);
+    _requireAllowedEndpoint(normalized);
     await _verifyNetwork(normalized);
     await _persistEndpoint(
       lightwalletdUrl: normalized,
       presetId: kCustomRpcEndpointPresetId,
     );
+  }
+
+  void _requireAllowedEndpoint(String lightwalletdUrl) {
+    if (!isRpcEndpointAllowedForBuild(lightwalletdUrl)) {
+      throw const FormatException(
+        'Ironwood Masquerade uses a fixed test endpoint.',
+      );
+    }
   }
 
   Future<void> _persistEndpoint({
