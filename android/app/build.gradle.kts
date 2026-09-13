@@ -143,6 +143,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["vizorAppName"] = vizorAppName
         manifestPlaceholders["vizorDeeplinkHost"] = vizorDeeplinkHost
+        manifestPlaceholders["vizorDeeplinkAutoVerify"] =
+            (zcashDefaultNetwork == "main").toString()
         buildConfigField("String", "VIZOR_DEEPLINK_HOST", "\"$vizorDeeplinkHost\"")
     }
 

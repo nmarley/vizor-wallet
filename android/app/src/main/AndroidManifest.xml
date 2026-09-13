@@ -45,7 +45,7 @@
                  acceptsIncomingUri admits by host, and Dart's
                  classifyIncomingLink drops an unrecognised path on this origin
                  silently. -->
-            <intent-filter android:autoVerify="true">
+            <intent-filter android:autoVerify="${vizorDeeplinkAutoVerify}">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
