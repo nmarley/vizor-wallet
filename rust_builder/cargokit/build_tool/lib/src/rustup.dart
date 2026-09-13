@@ -74,14 +74,17 @@ class Rustup {
         .map(extractToolchainName)
         .toList(growable: true);
 
-    return lines
-        .map(
-          (name) => _Toolchain(
-            name,
-            _getInstalledTargets(name),
-          ),
-        )
-        .toList(growable: true);
+    final toolchains = <_Toolchain>[];
+    for (final name in lines) {
+      try {
+        toolchains.add(_Toolchain(name, _getInstalledTargets(name)));
+      } on CommandFailedException {
+        log.warning(
+          'Skipping rustup toolchain $name because rustup cannot query it',
+        );
+      }
+    }
+    return toolchains;
   }
 
   static List<String> _getInstalledTargets(String toolchain) {
