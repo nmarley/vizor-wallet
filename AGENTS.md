@@ -18,6 +18,11 @@ VIZOR_E2E_HIDDEN_WINDOW=false scripts/e2e/flutter-macos-regtest-import-sync.sh
 fvm flutter run --dart-define=VIZOR_FORM_FACTOR=mobile
 fvm flutter test --tags mobile --run-skipped --dart-define=VIZOR_FORM_FACTOR=mobile
 
+# Android testnet is a separate app (com.keplr.vizor.testnet.debug).
+# Debug builds also append .debug, so they never replace Play Vizor.
+fvm flutter run --dart-define=VIZOR_FORM_FACTOR=mobile \
+  --dart-define=ZCASH_DEFAULT_NETWORK=test
+
 # Rust tests (run from project root or rust/)
 cd rust && cargo test
 

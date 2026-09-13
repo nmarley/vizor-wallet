@@ -92,6 +92,14 @@ Mobile builds select their design-token set at compile time:
 fvm flutter run --dart-define=VIZOR_FORM_FACTOR=mobile
 ```
 
+Android testnet is a separate app (`com.keplr.vizor.testnet`). Debug builds
+also append `.debug`, so they never replace a Play/store install:
+
+```bash
+fvm flutter run --dart-define=VIZOR_FORM_FACTOR=mobile \
+  --dart-define=ZCASH_DEFAULT_NETWORK=test
+```
+
 For iOS wallet creation/import testing, `./clear-app.sh` removes the app,
 Keychain entries, and saved state from the booted simulator. This is destructive
 to that simulator's Vizor data; use it only with disposable test wallets.
