@@ -146,6 +146,14 @@ android {
         buildConfigField("String", "VIZOR_DEEPLINK_HOST", "\"$vizorDeeplinkHost\"")
     }
 
+    sourceSets {
+        getByName("main") {
+            if (zcashDefaultNetwork != "main") {
+                res.srcDir("src/testnet/res")
+            }
+        }
+    }
+
     signingConfigs {
         if (hasAndroidReleaseSigning) {
             create("release") {
