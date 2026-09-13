@@ -145,15 +145,17 @@ android {
         manifestPlaceholders["vizorDeeplinkHost"] = vizorDeeplinkHost
         manifestPlaceholders["vizorDeeplinkAutoVerify"] =
             (zcashDefaultNetwork == "main").toString()
-        buildConfigField("String", "VIZOR_DEEPLINK_HOST", "\"$vizorDeeplinkHost\"")
-    }
-
-    sourceSets {
-        getByName("main") {
-            if (zcashDefaultNetwork != "main") {
-                res.srcDir("src/testnet/res")
-            }
+        if (zcashDefaultNetwork == "main") {
+            manifestPlaceholders["vizorLauncherIcon"] = "@mipmap/ic_launcher"
+            manifestPlaceholders["vizorLauncherRoundIcon"] =
+                "@mipmap/ic_launcher_round"
+        } else {
+            manifestPlaceholders["vizorLauncherIcon"] =
+                "@mipmap/ic_launcher_testnet"
+            manifestPlaceholders["vizorLauncherRoundIcon"] =
+                "@mipmap/ic_launcher_testnet_round"
         }
+        buildConfigField("String", "VIZOR_DEEPLINK_HOST", "\"$vizorDeeplinkHost\"")
     }
 
     signingConfigs {
