@@ -56,6 +56,24 @@ require(
 }
 val vizorDeeplinkHost = vizorDeeplinkUri.host.lowercase()
 
+val zcashDefaultNetworkRaw =
+    (dartDefines["ZCASH_DEFAULT_NETWORK"] ?: "main").trim()
+val zcashDefaultNetwork = when (zcashDefaultNetworkRaw) {
+    "test" -> "test"
+    "regtest" -> "regtest"
+    else -> "main"
+}
+val vizorApplicationId = when (zcashDefaultNetwork) {
+    "test" -> "com.keplr.vizor.testnet"
+    "regtest" -> "com.keplr.vizor.regtest"
+    else -> "com.keplr.vizor"
+}
+val vizorAppName = when (zcashDefaultNetwork) {
+    "test" -> "Vizor Testnet"
+    "regtest" -> "Vizor Regtest"
+    else -> "Vizor"
+}
+
 val allowUnsignedAndroidRelease =
     System.getenv("ANDROID_ALLOW_UNSIGNED_RELEASE") == "true"
 val hasAndroidReleaseSigning = listOf(
@@ -117,15 +135,13 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.keplr.vizor"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        applicationId = vizorApplicationId
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["vizorAppName"] = vizorAppName
         manifestPlaceholders["vizorDeeplinkHost"] = vizorDeeplinkHost
         buildConfigField("String", "VIZOR_DEEPLINK_HOST", "\"$vizorDeeplinkHost\"")
     }
@@ -142,6 +158,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             signingConfig = if (hasAndroidReleaseSigning) {
                 signingConfigs.getByName("release")
